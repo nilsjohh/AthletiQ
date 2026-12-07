@@ -208,8 +208,16 @@ struct HomeView: View {
         _model = State(initialValue: model ?? HomeModel())
     }
 
+    /// The team card currently in focus in the "Your Teams" carousel; it colours the Home backdrop.
+    @State private var focusedTeam: String?
+
+    private var glowColor: Color {
+        let fav = favorites.teams.first { $0.id == focusedTeam } ?? favorites.teams.first
+        return fav.map { Color.team($0.colorHex) } ?? AQ.homeLowGlow
+    }
+
     var body: some View {
-        Page {
+        Page(transparent: true) {
             header.appear(0)
 
             if !model.gamedays.isEmpty {
@@ -224,16 +232,11 @@ struct HomeView: View {
             if !favorites.teams.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
                     SectionTitle("Your Teams")
-                    HScroll {
-                        HStack(spacing: 14) {
-                            ForEach(Array(favorites.teams.enumerated()), id: \.element.id) { i, t in
-                                FavoriteTeamCard(fav: t, feed: model.favoriteFeeds[t.id]).appear(i)
-                            }
-                        }
-                        .padding(.vertical, 6)
-                    }
+                    teamCarousel
                 }
             }
+
+            PredictionsTile().appear(1)
 
             if !favorites.leagues.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
@@ -245,8 +248,6 @@ struct HomeView: View {
                     }
                 }
             }
-
-            PredictionsTile().appear(1)
 
             VStack(alignment: .leading, spacing: 14) {
                 SectionTitle("Sports")
@@ -288,6 +289,36 @@ struct HomeView: View {
         .refreshing(id: "home-\(favorites.teams.count)-\(favorites.leagues.count)",
                     every: { model.hasLive ? 30 : 180 }) {
             await model.refresh(favorites: favorites)
+        }
+        .background {
+            HomeBackground(glow: glowColor)
+                .animation(.easeInOut(duration: 0.6), value: focusedTeam)
+        }
+    }
+
+    /// Edge-to-edge carousel: it runs under the page's side padding, while the content margin keeps
+    /// the first card lined up with the section titles. Not clipped, so the cards' glow fades out softly.
+    @ViewBuilder private var teamCarousel: some View {
+        let cards = HStack(spacing: 14) {
+            ForEach(Array(favorites.teams.enumerated()), id: \.element.id) { i, t in
+                FavoriteTeamCard(fav: t, feed: model.favoriteFeeds[t.id]).appear(i)
+            }
+        }
+        if Snapshot.enabled {
+            HScroll { cards.padding(.vertical, 6) }
+        } else {
+            let inset: CGFloat = ph(30, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                cards
+                    .scrollTargetLayout()
+                    .padding(.vertical, 22)
+            }
+            .scrollPosition(id: $focusedTeam, anchor: .leading)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollClipDisabled()
+            .contentMargins(.horizontal, inset, for: .scrollContent)
+            .padding(.horizontal, -inset)
+            .padding(.vertical, -16)
         }
     }
 
@@ -691,9 +722,16 @@ struct LeagueTile: View {
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(.white.opacity(0.4))
             }
             .padding(14)
-            .background(LinearGradient(colors: [color.opacity(0.75), color.mix(with: .black, by: 0.75)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            // Mostly a dark surface, with only a hint of the league colour.
+            .background {
+                ZStack {
+                    AQ.surface
+                    LinearGradient(colors: [color.opacity(0.22), color.opacity(0.04)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+            }
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(LinearGradient(colors: [color.opacity(0.55), color.opacity(0.12)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1))
             .foregroundStyle(.white)
         }
         .buttonStyle(PressableStyle(hoverScale: 1.025))

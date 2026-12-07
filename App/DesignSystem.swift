@@ -159,6 +159,54 @@ enum AQ {
     static let loss = Color(hex: "FF453A")
     static let spring = Animation.spring(response: 0.38, dampingFraction: 0.78)
     static let snappy = Animation.snappy(duration: 0.28)
+
+    /// Home backdrop: near-black with a slightly cool tint.
+    static let homeBase = Color(hex: "0D0D10")
+    /// Dim blue for the low glow at the bottom of Home.
+    static let homeLowGlow = Color(hex: "2B4C9B")
+    /// Dark card surface for tinted cards on Home.
+    static let surface = Color(hex: "16161B")
+}
+
+// MARK: - Grain
+
+/// A small tile of random grey noise, made once in code, used to stop gradients from banding.
+enum Grain {
+    static let image: Image = {
+        let side = 128
+        var pixels = [UInt8](repeating: 0, count: side * side)
+        var rng = SystemRandomNumberGenerator()
+        for i in pixels.indices { pixels[i] = UInt8.random(in: 0...255, using: &rng) }
+        let data = CFDataCreate(nil, pixels, pixels.count)!
+        let cg = CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 8, bytesPerRow: side,
+                         space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGBitmapInfo(rawValue: 0),
+                         provider: CGDataProvider(data: data)!, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
+        return Image(decorative: cg, scale: 1)
+    }()
+}
+
+/// Fixed Home backdrop: the base colour, a glow in the focused team's colour at the top left,
+/// a faint blue glow at the bottom, and a light grain on top.
+struct HomeBackground: View {
+    var glow: Color
+    var body: some View {
+        GeometryReader { g in
+            ZStack {
+                AQ.homeBase
+                RadialGradient(colors: [glow.opacity(0.42), glow.opacity(0.12), .clear],
+                               center: UnitPoint(x: 0.08, y: 0.02), startRadius: 0,
+                               endRadius: max(380, min(g.size.width, 900) * 1.05))
+                RadialGradient(colors: [AQ.homeLowGlow.opacity(0.14), .clear],
+                               center: UnitPoint(x: 0.85, y: 1.0), startRadius: 0,
+                               endRadius: max(320, g.size.width * 0.9))
+                Grain.image.resizable(resizingMode: .tile)
+                    .opacity(0.04)
+                    .blendMode(.overlay)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
 }
 
 // MARK: - Interaction styles

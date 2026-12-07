@@ -48,16 +48,35 @@ struct PredictionsTile: View {
 
     var body: some View {
         let lv = store.current
+        let progress = min(1, max(0, store.promotionProgress))
         Button { router.push(.predictions) } label: {
-            HStack(spacing: ph(20, 14)) {
-                LevelBadge(level: lv, size: ph(78, 62))
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("PREDICTIONS").font(.system(size: 11, weight: .heavy)).tracking(1.2).foregroundStyle(.white.opacity(0.6))
-                    Text(lv.name).font(.system(size: ph(26, 22), weight: .heavy))
-                    Text("\(store.weekPoints) pts this week · \(store.picksLeft) picks left")
+            HStack(spacing: ph(16, 12)) {
+                // Level badge inside a progress ring towards the next level.
+                let badge: CGFloat = ph(64, 50)
+                ZStack {
+                    Circle().stroke(.white.opacity(0.1), lineWidth: 3)
+                    Circle()
+                        .trim(from: 0, to: max(0.04, progress))
+                        .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .shadow(color: .white.opacity(0.5), radius: 4)
+                    LevelBadge(level: lv, size: badge)
+                }
+                .frame(width: badge + 12, height: badge + 12)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("predictions").font(.num(ph(17, 15))).tracking(0.4).foregroundStyle(.white.opacity(0.6))
+                    Text(lv.name).font(.system(size: ph(22, 19), weight: .heavy))
+                    Text("\(store.weekPoints) pts this week")
                         .font(.system(size: 12.5, weight: .medium)).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
-                    ProgressBar(value: store.promotionProgress, tint: Color(hex: lv.isTop ? "7DD3FC" : lv.colors[0]))
-                        .frame(maxWidth: 260).padding(.top, 3)
+                    ProgressBar(value: progress, tint: .white, height: 5, minFraction: 0.06)
+                        .frame(maxWidth: 240).padding(.top, 2)
+                    HStack(spacing: 4) {
+                        Text(store.picksLeft > 0 ? "\(store.picksLeft) picks left · Make picks" : "All picks made · See your picks")
+                        Image(systemName: "arrow.right").font(.system(size: 11, weight: .bold))
+                    }
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.top, 2)
                 }
                 Spacer(minLength: 0)
                 if !Device.isPhone, let up = lv.promote {
@@ -68,7 +87,7 @@ struct PredictionsTile: View {
                 }
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .bold)).foregroundStyle(.white.opacity(0.4))
             }
-            .padding(ph(20, 16))
+            .padding(.horizontal, ph(18, 14)).padding(.vertical, ph(14, 11))
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 ZStack {
@@ -76,8 +95,8 @@ struct PredictionsTile: View {
                     RadialGradient(colors: [Color(hex: lv.isTop ? "7DD3FC" : lv.colors[0]).opacity(0.28), .clear], center: .leading, startRadius: 4, endRadius: 360)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(.white.opacity(0.12)))
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)))
             .foregroundStyle(.white)
         }
         .buttonStyle(PressableStyle(hoverScale: 1.015))
@@ -88,12 +107,14 @@ struct ProgressBar: View {
     let value: Double
     var tint: Color = .white
     var height: CGFloat = 6
+    /// Smallest share of the bar that is always filled, so an empty bar still shows where it starts.
+    var minFraction: Double = 0
     @State private var shown = Snapshot.enabled
     var body: some View {
         GeometryReader { g in
             Capsule().fill(.white.opacity(0.12))
                 .overlay(alignment: .leading) {
-                    Capsule().fill(tint).frame(width: max(height, g.size.width * (shown ? value : 0)))
+                    Capsule().fill(tint).frame(width: max(height, g.size.width * max(minFraction, shown ? value : 0)))
                         .shadow(color: tint.opacity(0.6), radius: 6)
                 }
         }
