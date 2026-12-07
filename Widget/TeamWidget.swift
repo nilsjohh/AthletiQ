@@ -1,12 +1,8 @@
+#if os(macOS)
 import WidgetKit
 import SwiftUI
 import AppIntents
 import AppKit
-
-@main
-struct AthletiQWidgets: WidgetBundle {
-    var body: some Widget { TeamWidget() }
-}
 
 struct TeamWidget: Widget {
     var body: some WidgetConfiguration {
@@ -230,3 +226,4 @@ enum WidgetCache {
         return TeamEntry(date: s.feed.updated, key: key, feed: s.feed, logos: logos)
     }
 }
+#endif

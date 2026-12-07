@@ -55,6 +55,8 @@ struct Game: Hashable, Sendable, Identifiable, Codable {
     var seriesSummary: String?
     var seriesWins: [String: Int] = [:]
     var seasonType: Int?
+    /// ESPN stage slug, e.g. "league-phase", "round-of-16".
+    var stage: String?
 
     func side(of teamID: String) -> Side? {
         home.team.id == teamID ? home : (away.team.id == teamID ? away : nil)
@@ -248,6 +250,14 @@ struct KeyEvent: Hashable, Sendable, Identifiable, Codable {
     let type: String
     let text: String
     let teamID: String?
+    var scorer: String? = nil
+
+    /// Football goals that count (scored penalties and own goals included, misses left out).
+    var isGoal: Bool {
+        let t = type.lowercased()
+        if t.contains("miss") || t.contains("saved") || t.contains("disallow") || t.contains("shootout") { return false }
+        return t.contains("goal") || t.contains("penalty - scored")
+    }
 }
 
 struct StatLine: Hashable, Sendable, Identifiable, Codable {
@@ -271,8 +281,28 @@ struct GameDetail: Hashable, Sendable {
     var performers: [PerformerPair]
     var periodLabels: [String]
     var lineups: [Lineup] = []
+    var ratings: [PlayerRating] = []
 
     func lineup(for teamID: String) -> Lineup? { lineups.first { $0.teamID == teamID } }
+
+    /// Highest-rated player of the match (only once there is something to rate).
+    var potm: PlayerRating? { ratings.max { $0.rating < $1.rating } }
+}
+
+/// AthletiQ's own 0–10 match rating, worked out from the player's box-score stats.
+struct PlayerRating: Hashable, Sendable, Identifiable, Codable {
+    let id: String
+    let name: String
+    let teamID: String
+    let position: String?
+    let jersey: String?
+    let headshot: URL?
+    let starter: Bool
+    let rating: Double
+    /// Short stat line, e.g. "2 G · 1 A" or "31 PTS · 9 REB · 7 AST".
+    let line: String
+
+    var display: String { String(format: "%.1f", rating) }
 }
 
 // MARK: - Lineups
@@ -519,4 +549,24 @@ struct Bracket: Hashable, Sendable {
     let rounds: [BracketRound]
     var isLive: Bool { rounds.contains { $0.matchups.contains { !$0.completed } } }
     var finalMatchup: SeriesMatchup? { rounds.last?.matchups.first }
+}
+
+// MARK: - Tennis rankings
+
+struct RankingEntry: Hashable, Sendable, Identifiable, Codable {
+    let rank: Int
+    let previous: Int?
+    let points: Int
+    let athlete: Athlete
+    let country: String?
+    let age: Int?
+    var id: String { athlete.id }
+    /// Places gained since the last list (negative = dropped).
+    var movement: Int { guard let previous, previous > 0 else { return 0 }; return previous - rank }
+}
+
+struct Rankings: Hashable, Sendable, Codable {
+    let name: String
+    let updated: Date?
+    let entries: [RankingEntry]
 }

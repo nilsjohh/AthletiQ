@@ -207,16 +207,32 @@ struct LinkStyle: ButtonStyle {
     }
 }
 
+private struct PageTransparentKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Set by screens that paint their own full-screen colour (league pages): pages go clear and cards go frosted.
+    var pageTransparent: Bool {
+        get { self[PageTransparentKey.self] }
+        set { self[PageTransparentKey.self] = newValue }
+    }
+}
+
 struct CardBackground: ViewModifier {
     var padding: CGFloat = 16
     var radius: CGFloat = 20
     var tint: Color? = nil
+    @Environment(\.pageTransparent) private var frosted
     func body(content: Content) -> some View {
         content
             .padding(padding)
             .background {
-                RoundedRectangle(cornerRadius: radius, style: .continuous)
-                    .fill(tint.map { AnyShapeStyle(LinearGradient(colors: [$0.opacity(0.22), $0.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)) } ?? AnyShapeStyle(AQ.card))
+                if frosted && tint == nil {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.ultraThinMaterial)
+                        .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.black.opacity(0.18)))
+                        .environment(\.colorScheme, .dark)
+                } else {
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(tint.map { AnyShapeStyle(LinearGradient(colors: [$0.opacity(0.22), $0.opacity(0.06)], startPoint: .topLeading, endPoint: .bottomTrailing)) } ?? AnyShapeStyle(AQ.card))
+                }
             }
             .overlay {
                 RoundedRectangle(cornerRadius: radius, style: .continuous)
@@ -226,6 +242,13 @@ struct CardBackground: ViewModifier {
             .overlay {
                 EmptyView()
             }
+    }
+}
+
+extension Font {
+    /// Tall, slim numerals (scores, times, stats), in the style of Apple Sports.
+    static func num(_ size: CGFloat, _ weight: Font.Weight = .semibold) -> Font {
+        .system(size: size, weight: weight).width(size >= 40 ? .compressed : .condensed)
     }
 }
 
@@ -454,6 +477,7 @@ struct Hero<Content: View>: View {
     var secondary: Color? = nil
     var pattern: PatternKind? = nil
     var height: CGFloat = 220
+    var effect: Marquee? = nil
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -466,6 +490,7 @@ struct Hero<Content: View>: View {
                     .padding(-10)
                     .mask(LinearGradient(colors: [.clear, .black, .black], startPoint: .leading, endPoint: .trailing))
             }
+            if let effect { MarqueeLayer(kind: effect) }
             content().padding(ph(30, 18))
         }
         .frame(height: Device.isPhone ? nil : height)
@@ -478,14 +503,18 @@ struct Hero<Content: View>: View {
 }
 
 struct Page<Content: View>: View {
+    /// Leave the background clear so a screen can draw its own backdrop behind the content.
+    var transparent = false
     @ViewBuilder let content: () -> Content
+    @Environment(\.pageTransparent) private var envTransparent
     var body: some View {
+        let clear = transparent || envTransparent
         if Snapshot.enabled {
-            inner.background(AQ.bg)
+            inner.background(clear ? Color.clear : AQ.bg)
         } else {
             ScrollView { inner }
                 .scrollIndicators(.automatic)
-                .background(AQ.bg)
+                .background(clear ? Color.clear : AQ.bg)
         }
     }
     private var inner: some View {

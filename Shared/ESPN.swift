@@ -76,6 +76,36 @@ enum ESPN {
         return (merge(games), logo)
     }
 
+    /// Games from yesterday through the next six days (one request).
+    static func upcomingWeek(_ league: LeagueRef) async -> [Game] {
+        // ESPN rejects day ranges, so ask for the month(s) the window touches and filter.
+        let cal = Calendar(identifier: .gregorian), now = Date(), f = keyFormatter("yyyyMM")
+        guard let a = cal.date(byAdding: .day, value: -1, to: now), let b = cal.date(byAdding: .day, value: 7, to: now) else { return [] }
+        let months = Array(Set([f.string(from: a), f.string(from: b)]))
+        var games: [Game] = []
+        for m in months {
+            let board = await scoreboard(league.path, query: "dates=\(m)")
+            games += (board?.events ?? []).compactMap { $0.game(competition: league.name, path: league.path) }
+        }
+        games = games.filter { $0.date >= a && $0.date <= b }
+        // Keep it current: drop results older than a day once the next fixture is close.
+        return merge(games).filter { $0.state != .post || now.timeIntervalSince($0.date) < 20 * 3600 }
+    }
+
+    /// The winner of the last completed game in the given "yyyyMM" months (a final).
+    static func finalWinner(_ league: LeagueRef, months: [String]) async -> TeamInfo? {
+        var games: [Game] = []
+        for m in months {
+            let b = await scoreboard(league.path, query: "dates=\(m)")
+            games += (b?.events ?? []).compactMap { $0.game(competition: league.name, path: league.path) }
+        }
+        guard let last = games.filter({ $0.state == .post && $0.completed }).max(by: { $0.date < $1.date }) else { return nil }
+        if last.home.winner == true { return last.home.team }
+        if last.away.winner == true { return last.away.team }
+        guard let h = last.home.scoreValue, let a = last.away.scoreValue, h != a else { return nil }
+        return h > a ? last.home.team : last.away.team
+    }
+
     static func leagueLogo(_ league: LeagueRef) async -> URL? {
         let b = await scoreboard(league.path, query: "")
         return b?.leagues?.first?.logos?.first?.href.flatMap { URL(string: $0) }
@@ -113,7 +143,8 @@ enum ESPN {
             let t = k.type?.text ?? ""
             guard wanted.contains(where: { t.lowercased().contains($0) }) else { continue }
             events.append(KeyEvent(id: k.id ?? "\(i)", clock: k.clockValue ?? "", type: t,
-                                   text: k.text ?? "", teamID: k.team?.id))
+                                   text: k.text ?? "", teamID: k.team?.id,
+                                   scorer: k.participants?.first?.athlete?.displayName))
         }
         if events.isEmpty {
             for (i, k) in (raw.scoringPlays ?? []).enumerated() {
@@ -152,7 +183,8 @@ enum ESPN {
         let labels = (0..<periods).map { periodName(path, $0 + 1) }
         return GameDetail(game: game, keyEvents: events, teamStats: Array(stats.prefix(14)),
                           performers: Array(performers.prefix(6)), periodLabels: labels,
-                          lineups: lineups(raw, path: path))
+                          lineups: lineups(raw, path: path),
+                          ratings: game.state == .pre ? [] : Ratings.compute(raw, game: game, path: path))
     }
 
     /// Football: formation + XI + subs. Basketball: starting five + bench. Hockey: forwards/defence/goalies.
@@ -216,8 +248,9 @@ enum ESPN {
 
     // MARK: Standings
 
-    static func standings(_ league: LeagueRef) async -> (groups: [StandingsGroup], season: String?) {
-        guard let root = try? await fetch(RawStandingsNode.self, "\(standingsBase)/\(league.path)/standings") else { return ([], nil) }
+    static func standings(_ league: LeagueRef, season: Int? = nil) async -> (groups: [StandingsGroup], season: String?) {
+        let q = season.map { "?season=\($0)" } ?? ""
+        guard let root = try? await fetch(RawStandingsNode.self, "\(standingsBase)/\(league.path)/standings\(q)") else { return ([], nil) }
         var groups: [StandingsGroup] = []
         func walk(_ node: RawStandingsNode) {
             if let entries = node.standings?.entries, !entries.isEmpty {
@@ -461,5 +494,53 @@ enum ESPN {
         let key = keyFormatter("yyyyMMdd").string(from: d.addingTimeInterval(86400))
         let b = await scoreboard(league.path, query: "dates=\(key)")
         return b?.events?.first
+    }
+
+    // MARK: Tennis rankings
+
+    private struct RawRankings: Decodable {
+        struct Block: Decodable { let name: String?; let update: String?; let ranks: [Rank]? }
+        struct Rank: Decodable { let current: Int?; let previous: Int?; let points: Double?; let athlete: A? }
+        struct A: Decodable {
+            let id: String?; let displayName: String?; let shortname: String?
+            let flag: String?; let headshot: String?; let age: Int?; let flagAltText: String?
+        }
+        let rankings: [Block]?
+    }
+
+    /// The official singles rankings (top 150) for "tennis/atp" or "tennis/wta".
+    static func rankings(_ league: LeagueRef) async -> Rankings? {
+        guard let raw = try? await fetch(RawRankings.self, "\(site)/\(league.path)/rankings"),
+              let block = raw.rankings?.first else { return nil }
+        let entries: [RankingEntry] = (block.ranks ?? []).compactMap { r in
+            guard let cur = r.current, let a = r.athlete, let id = a.id, let name = a.displayName else { return nil }
+            let athlete = Athlete(id: id, name: name, shortName: a.shortname ?? name,
+                                  flag: a.flag.flatMap(URL.init(string:)), headshot: a.headshot.flatMap(URL.init(string:)))
+            return RankingEntry(rank: cur, previous: r.previous, points: Int(r.points ?? 0), athlete: athlete,
+                                country: a.flagAltText, age: a.age)
+        }.sorted { $0.rank < $1.rank }
+        return entries.isEmpty ? nil : Rankings(name: block.name ?? league.short, updated: block.update.flatMap(ESPNDate.parse), entries: entries)
+    }
+
+    // MARK: Match odds (used only to weight prediction points; never shown as betting info)
+
+    private struct RawOddsSummary: Decodable {
+        struct Line: Decodable { let moneyLine: Double? }
+        struct Pick: Decodable { let homeTeamOdds: Line?; let awayTeamOdds: Line?; let drawOdds: Line? }
+        let pickcenter: [Pick]?
+        init(from d: Decoder) throws { pickcenter = try Fields(d).get([Pick].self, "pickcenter") }
+    }
+
+    /// Implied win probabilities (home, away, draw) from the consensus line, when one exists.
+    static func probabilities(_ path: String, id: String) async -> (home: Double, away: Double, draw: Double?)? {
+        guard let raw = try? await fetch(RawOddsSummary.self, "\(site)/\(path)/summary?event=\(id)"),
+              let p = raw.pickcenter?.first,
+              let h = p.homeTeamOdds?.moneyLine, let a = p.awayTeamOdds?.moneyLine else { return nil }
+        func implied(_ ml: Double) -> Double { ml > 0 ? 100 / (ml + 100) : -ml / (-ml + 100) }
+        var ph = implied(h), pa = implied(a)
+        var pd = p.drawOdds?.moneyLine.map(implied)
+        let total = ph + pa + (pd ?? 0)          // remove the bookmaker margin
+        ph /= total; pa /= total; pd = pd.map { $0 / total }
+        return (ph, pa, pd)
     }
 }

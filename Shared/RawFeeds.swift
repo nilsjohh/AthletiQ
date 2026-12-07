@@ -235,7 +235,7 @@ struct RawCompetition: Decodable {
         type = f.get(RawText.self, "type"); round = f.get(RawText.self, "round"); format = f.get(RawFormat.self, "format")
     }
 
-    func game(id: String?, date: String?, fallbackStatus: RawStatus?, competition: String?, path: String?, seasonType: Int?) -> Game? {
+    func game(id: String?, date: String?, fallbackStatus: RawStatus?, competition: String?, path: String?, seasonType: Int?, stage: String? = nil) -> Game? {
         guard let gameID = id ?? self.id,
               let when = ESPNDate.parse(date ?? self.date ?? startDate),
               let comps = competitors else { return nil }
@@ -262,7 +262,8 @@ struct RawCompetition: Decodable {
                     note: notes?.first?.headline,
                     seriesSummary: series?.summary,
                     seriesWins: wins,
-                    seasonType: seasonType)
+                    seasonType: seasonType,
+                    stage: stage)
     }
 }
 
@@ -309,7 +310,8 @@ struct RawRef: Decodable {
 struct RawSeason: Decodable {
     let year: Int?
     let type: Int?
-    init(from d: Decoder) throws { let f = try Fields(d); year = f.int("year"); type = f.int("type") }
+    let slug: String?
+    init(from d: Decoder) throws { let f = try Fields(d); year = f.int("year"); type = f.int("type"); slug = f.str("slug") }
 }
 
 struct RawWeek: Decodable {
@@ -353,7 +355,7 @@ struct RawEvent: Decodable {
         let slugPath: String? = path ?? league?.slug.map { "soccer/\($0)" }
         return competitions?.first?.game(id: id, date: date, fallbackStatus: status,
                                          competition: competition ?? league?.abbreviation ?? league?.name,
-                                         path: slugPath, seasonType: season?.type)
+                                         path: slugPath, seasonType: season?.type, stage: season?.slug)
     }
 
     // MARK: Individual sports
@@ -643,13 +645,20 @@ struct RawKeyEvent: Decodable {
     let clockValue: String?
     let team: RawTeam?
     let periodNumber: Int?
+    let participants: [RawParticipant]?
     init(from d: Decoder) throws {
         let f = try Fields(d)
+        participants = f.get([RawParticipant].self, "participants")
         id = f.str("id"); text = f.str("text"); type = f.get(RawText.self, "type")
         clock = f.get(RawText.self, "clock"); team = f.get(RawTeam.self, "team")
         clockValue = f.get(RawClock.self, "clock")?.displayValue
         periodNumber = f.get(RawPeriod.self, "period")?.number
     }
+}
+
+struct RawParticipant: Decodable {
+    let athlete: RawLineupAthlete?
+    init(from d: Decoder) throws { athlete = try Fields(d).get(RawLineupAthlete.self, "athlete") }
 }
 
 struct RawClock: Decodable {
@@ -699,20 +708,30 @@ struct RawBoxPlayers: Decodable {
 
 struct RawBoxPlayerGroup: Decodable {
     let name: String?
+    let labels: [String]?
     let athletes: [RawBoxAthlete]?
     init(from d: Decoder) throws {
         let f = try Fields(d)
-        name = f.str("name"); athletes = f.get([RawBoxAthlete].self, "athletes")
+        name = f.str("name"); labels = f.get([String].self, "labels"); athletes = f.get([RawBoxAthlete].self, "athletes")
     }
 }
 
 struct RawBoxAthlete: Decodable {
     let starter: Bool?
+    let didNotPlay: Bool?
     let athlete: RawLineupAthlete?
+    let stats: [String]?
     init(from d: Decoder) throws {
         let f = try Fields(d)
-        starter = f.bool("starter"); athlete = f.get(RawLineupAthlete.self, "athlete")
+        starter = f.bool("starter"); didNotPlay = f.bool("didNotPlay")
+        athlete = f.get(RawLineupAthlete.self, "athlete"); stats = f.get([String].self, "stats")
     }
+}
+
+struct RawPlayerStat: Decodable {
+    let name: String?
+    let value: Double?
+    init(from d: Decoder) throws { let f = try Fields(d); name = f.str("name"); value = f.double("value") }
 }
 
 struct RawLineupAthlete: Decodable {
@@ -732,12 +751,15 @@ struct RawLineupEntry: Decodable {
     let formationPlace: Int?
     let athlete: RawLineupAthlete?
     let position: RawText?
+    let stats: [RawPlayerStat]?
     init(from d: Decoder) throws {
         let f = try Fields(d)
         starter = f.bool("starter"); subbedIn = f.bool("subbedIn"); subbedOut = f.bool("subbedOut")
         jersey = f.str("jersey"); formationPlace = f.int("formationPlace")
         athlete = f.get(RawLineupAthlete.self, "athlete"); position = f.get(RawText.self, "position")
+        stats = f.get([RawPlayerStat].self, "stats")
     }
+    func stat(_ n: String) -> Double { stats?.first { $0.name == n }?.value ?? 0 }
     var player: LineupPlayer? {
         guard let a = athlete, let id = a.id, let n = a.displayName else { return nil }
         return LineupPlayer(id: id, name: n, shortName: a.shortName ?? n, jersey: jersey ?? a.jersey,

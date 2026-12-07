@@ -40,7 +40,7 @@ struct RacingLeagueView: View {
                     if let n = model.next { raceFeature(n, label: n.state == .live ? "THIS WEEKEND" : "NEXT RACE") }
                     if let l = model.last { raceFeature(l, label: "LAST RACE") }
                 }
-                TabBar(tabs: RacingTab.allCases, selection: $tab, title: { $0.rawValue }, accent: Color(hex: league.sport.accentHex))
+                TabBar(tabs: RacingTab.allCases, selection: $tab, title: { $0.rawValue }, accent: .white)
                     .frame(maxWidth: .infinity)
                 Group {
                     switch tab {
@@ -133,7 +133,7 @@ struct RacingLeagueView: View {
                             if let f = r.flag { CountryTag(url: f) } else { RemoteImage([r.logo], size: 22, placeholder: "car.fill") }
                             Text(r.name).font(.system(size: 13.5, weight: r.rank == 1 ? .bold : .medium)).lineLimit(1)
                             Spacer()
-                            Text(r.points).font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit()
+                            Text(r.points).font(.num(14)).monospacedDigit()
                         }
                         .padding(.vertical, 6).padding(.horizontal, 6)
                         .background(RoundedRectangle(cornerRadius: 8).fill(r.rank == 1 ? Color(hex: "FFD54F").opacity(0.1) : .clear))
@@ -159,7 +159,7 @@ struct RaceView: View {
         let league = Catalog.league(path)
         let current = race.sessions.first { $0.id == session } ?? race.mainSession
         Page {
-            Hero(color: Color(hex: league?.colorHex ?? "C80000"), pattern: .track, height: 200) {
+            Hero(color: Color(hex: league?.colorHex ?? "C80000"), pattern: .track, height: 200, effect: league.flatMap { Marquee.of($0) }) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Image(systemName: "flag.checkered")
@@ -223,7 +223,7 @@ struct RaceView: View {
                         CountryTag(url: r.athlete.flag)
                         Text(r.athlete.shortName).font(.system(size: 14, weight: .bold)).lineLimit(1)
                     }
-                    Text("P\(r.position)").font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(podium(r.position))
+                    Text("P\(r.position)").font(.num(26)).foregroundStyle(podium(r.position))
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 18)
@@ -337,7 +337,7 @@ struct GolfLeaderboard: View {
                     ForEach(0..<rounds, id: \.self) { r in
                         Text(r < p.rounds.count ? p.rounds[r] : "–").font(.system(size: 12.5)).monospacedDigit().foregroundStyle(AQ.secondary).frame(width: 40)
                     }
-                    Text(p.toPar).font(.system(size: 15, weight: .heavy, design: .rounded)).monospacedDigit()
+                    Text(p.toPar).font(.num(15)).monospacedDigit()
                         .foregroundStyle(p.toPar.hasPrefix("-") ? Color(hex: "FF6B6B") : .white)
                         .frame(width: 64, alignment: .trailing)
                 }
@@ -390,18 +390,54 @@ struct GolfTournamentView: View {
 
 // MARK: - Tennis
 
+enum TennisTab: String, CaseIterable, Identifiable {
+    case rankings = "Rankings", tournaments = "Tournaments"
+    var id: String { rawValue }
+}
+
 struct TennisLeagueView: View {
     let league: LeagueRef
     @State private var tournaments: [TennisTournament] = []
+    @State private var rankings: Rankings?
     @State private var loaded = false
+    @State private var tab: TennisTab?
     private var router: Router { Router.shared }
+
+    /// Opens on Tournaments while one is being played, otherwise on Rankings.
+    private var current: TennisTab { tab ?? (tournaments.contains { $0.state == .live } ? .tournaments : .rankings) }
 
     var body: some View {
         Page {
-            LeagueHero(league: league, subtitle: tournaments.isEmpty ? nil : "\(tournaments.count) tournaments this week").appear(0)
-            if !loaded {
-                LoadingState()
-            } else if tournaments.isEmpty {
+            LeagueHero(league: league, subtitle: rankings?.entries.first.map { "No. 1 \($0.athlete.name)" }).appear(0)
+            TabBar(tabs: TennisTab.allCases, selection: Binding(get: { current }, set: { tab = $0 }), title: { $0.rawValue },
+                   accent: .white)
+                .frame(maxWidth: .infinity)
+                .appear(1)
+            Group {
+                if !loaded {
+                    LoadingState()
+                } else if current == .rankings {
+                    if let rankings { RankingsView(league: league, rankings: rankings) }
+                    else { EmptyNote(text: "Rankings aren't available right now", symbol: "list.number") }
+                } else {
+                    tournamentList
+                }
+            }
+            .id(current)
+            .transition(.asymmetric(insertion: .opacity.combined(with: .move(edge: .bottom)), removal: .opacity))
+        }
+        .animation(AQ.spring, value: current)
+        .refreshing(id: league.path, every: { 120 }) {
+            async let t = ESPN.tournaments(league)
+            async let r = RankingsStore.shared.rankings(league)
+            tournaments = (await t).current.compactMap { $0.tennisTournament() }
+            rankings = await r
+            loaded = true
+        }
+    }
+
+    @ViewBuilder private var tournamentList: some View {
+            if tournaments.isEmpty {
                 EmptyNote(text: "No tournaments in play right now", symbol: "tennis.racket")
             } else {
                 ForEach(Array(tournaments.enumerated()), id: \.element.id) { i, t in
@@ -434,11 +470,6 @@ struct TennisLeagueView: View {
                     .appear(i + 1)
                 }
             }
-        }
-        .refreshing(id: league.path, every: { 120 }) {
-            tournaments = (await ESPN.tournaments(league)).current.compactMap { $0.tennisTournament() }
-            loaded = true
-        }
     }
 }
 
@@ -454,7 +485,7 @@ struct TennisTournamentView: View {
         let matches = tournament.matches.filter { $0.draw == selected }
         let rounds = Array(NSOrderedSet(array: matches.sorted { $0.date > $1.date }.map(\.round))) as! [String]
         Page {
-            Hero(color: Color(hex: league?.colorHex ?? "1C3F94"), secondary: Color(hex: "8DB600"), pattern: .tennis, height: 180) {
+            Hero(color: Color(hex: league?.colorHex ?? "1C3F94"), secondary: Color(hex: "8DB600"), pattern: .tennis, height: 180, effect: tournament.major ? .gold : nil) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) { Image(systemName: "tennis.racket"); Text(league?.name.uppercased() ?? "") }
                         .font(.system(size: 11, weight: .heavy)).tracking(1).opacity(0.85)
@@ -503,7 +534,7 @@ struct TennisMatchCard: View {
                     if p.winner == true { Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(AQ.win) }
                     Spacer(minLength: 4)
                     ForEach(Array(p.sets.enumerated()), id: \.offset) { i, s in
-                        Text(s).font(.system(size: 15, weight: i < p.setWins.count && p.setWins[i] ? .heavy : .regular, design: .rounded))
+                        Text(s).font(.num(15, i < p.setWins.count && p.setWins[i] ? .semibold : .regular))
                             .monospacedDigit().frame(width: 20)
                             .foregroundStyle(i < p.setWins.count && p.setWins[i] ? Color.primary : AQ.tertiary)
                     }
@@ -602,6 +633,7 @@ struct FightCardHero: View {
         ZStack {
             LinearGradient(colors: [Color(hex: "7A0A0A"), Color(hex: "1A0505")], startPoint: .top, endPoint: .bottom)
             SportPattern(kind: .octagon, color: Color(hex: "FFD43B"), opacity: 0.12, lineWidth: 2)
+            MarqueeLayer(kind: .octagon, intensity: 0.8)
             VStack(spacing: 14) {
                 HStack(spacing: 8) {
                     Text(card.name.uppercased()).font(.system(size: 12, weight: .heavy)).tracking(1.2).foregroundStyle(Color(hex: "FFD43B"))
@@ -611,7 +643,7 @@ struct FightCardHero: View {
                     HStack(alignment: .center, spacing: 20) {
                         fighter(main.fighters[0], main: main)
                         VStack(spacing: 6) {
-                            Text("VS").font(.system(size: ph(34, 24), weight: .black, design: .rounded)).foregroundStyle(.white.opacity(0.9))
+                            Text("VS").font(.num(ph(34, 24))).foregroundStyle(.white.opacity(0.9))
                             Text(main.weightClass.uppercased()).font(.system(size: 11, weight: .heavy)).tracking(1).foregroundStyle(AQ.secondary)
                             if let r = main.rounds { Text("\(r) rounds").font(.system(size: 11)).foregroundStyle(AQ.tertiary) }
                             if main.state == .post { Text(resultLine(main)).font(.system(size: 12, weight: .bold)).foregroundStyle(Color(hex: "FFD43B")) }
@@ -685,7 +717,7 @@ struct FightRow: View {
                 Spacer()
                 if fight.state == .live { LivePill(label: fight.round.map { "R\($0)" } ?? "LIVE") }
                 else if fight.state == .post { Text(resultLine(fight)).font(.system(size: 11, weight: .bold)).foregroundStyle(AQ.secondary) }
-                else { Text(Fmt.time(fight.date)).font(.system(size: 11, weight: .bold)).foregroundStyle(AQ.secondary) }
+                else { Text(Fmt.time(fight.date)).font(.num(13)).foregroundStyle(AQ.secondary) }
             }
             HStack(spacing: 12) {
                 side(fight.fighters[0], alignment: .leading)
@@ -773,7 +805,7 @@ struct CricketCard: View {
                     TeamLogo(team: s.team, size: 26)
                     Text(s.team.name).font(.system(size: 14, weight: s.winner == true ? .bold : .medium)).lineLimit(1)
                     Spacer()
-                    Text(s.score ?? "").font(.system(size: 14, weight: .bold, design: .rounded)).monospacedDigit().lineLimit(1)
+                    Text(s.score ?? "").font(.num(14)).monospacedDigit().lineLimit(1)
                 }
             }
             if !game.detail.isEmpty {

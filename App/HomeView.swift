@@ -41,6 +41,22 @@ enum BigEvent: Identifiable, Hashable {
     case race(LeagueRef, RaceWeekend)
     case golf(LeagueRef, GolfTournament, String)
     case tennis(LeagueRef, TennisTournament)
+    case competition(LeagueRef, [Game])
+
+    var league: LeagueRef {
+        switch self {
+        case .playoffs(let l, _), .fight(let l, _), .race(let l, _), .golf(let l, _, _), .tennis(let l, _), .competition(let l, _): l
+        }
+    }
+
+    var marquee: Marquee? {
+        switch self {
+        case .playoffs: .spotlight
+        case .tennis(_, let t): t.major ? .gold : nil
+        case .golf: nil
+        default: Marquee.of(league)
+        }
+    }
 
     var id: String {
         switch self {
@@ -49,6 +65,7 @@ enum BigEvent: Identifiable, Hashable {
         case .race(_, let r): "r-\(r.id)"
         case .golf(_, let g, _): "g-\(g.id)"
         case .tennis(_, let t): "t-\(t.id)"
+        case .competition(let l, _): "c-\(l.path)"
         }
     }
 }
@@ -162,10 +179,19 @@ final class HomeModel {
                     return t.current.compactMap { $0.tennisTournament() }.filter { $0.state != .post }.prefix(1).map { .tennis(atp, $0) }
                 }
             }
+            for path in Marquee.featuredCompetitions {
+                guard let l = Catalog.league(path) else { continue }
+                g.addTask {
+                    var games = await ESPN.upcomingWeek(l)
+                    // The Champions League only counts as a big event from the knockouts on.
+                    if l.path == "soccer/uefa.champions" { games = games.filter { $0.stage.map { !$0.contains("league") } ?? false } }
+                    return games.isEmpty ? [] : [.competition(l, games)]
+                }
+            }
             for await x in g { out += x }
         }
         func order(_ e: BigEvent) -> Int {
-            switch e { case .playoffs: 0; case .fight: 1; case .race: 2; case .golf: 3; case .tennis: 4 }
+            switch e { case .competition: 0; case .playoffs: 1; case .fight: 2; case .race: 3; case .golf: 4; case .tennis: 5 }
         }
         return out.sorted { order($0) < order($1) }
     }
@@ -219,6 +245,8 @@ struct HomeView: View {
                     }
                 }
             }
+
+            PredictionsTile().appear(1)
 
             VStack(alignment: .leading, spacing: 14) {
                 SectionTitle("Sports")
@@ -349,10 +377,10 @@ struct FavoriteTeamCard: View {
                             .font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
                         Spacer(minLength: 4)
                         if g.state == .live {
-                            Text("\(g.side(of: fav.key.id)?.score ?? "0")–\(opp?.score ?? "0")").font(.system(size: 13, weight: .heavy, design: .rounded))
+                            Text("\(g.side(of: fav.key.id)?.score ?? "0")–\(opp?.score ?? "0")").font(.num(13))
                             Circle().fill(AQ.live).frame(width: 7, height: 7)
                         } else {
-                            Text("\(Fmt.shortDay(g.date)) \(Fmt.time(g.date))").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white.opacity(0.75))
+                            Text("\(Fmt.shortDay(g.date)) \(Fmt.time(g.date))").font(.num(13)).foregroundStyle(.white.opacity(0.75))
                         }
                     }
                 } else if feed == nil {
@@ -381,11 +409,14 @@ struct BigEventCard: View {
             ZStack(alignment: .bottomLeading) {
                 LinearGradient(colors: [color, color.mix(with: .black, by: 0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 SportPattern(kind: sport.pattern, opacity: 0.14)
+                if let m = event.marquee { MarqueeLayer(kind: m) }
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         Image(systemName: icon).font(.system(size: 12, weight: .bold))
-                        Text(kicker).font(.system(size: 11, weight: .heavy)).tracking(0.8)
+                        Text(kicker).font(.system(size: 11, weight: .heavy)).tracking(0.8).lineLimit(1)
                         if isLive { LivePill(label: "LIVE") }
+                        Spacer(minLength: 0)
+                        if case .competition = event { LeagueLogo(league: event.league, size: 30) }
                     }
                     .foregroundStyle(.white.opacity(0.85))
                     Spacer()
@@ -405,18 +436,16 @@ struct BigEventCard: View {
         .tilt(6)
     }
 
-    private var sport: SportID {
-        switch event {
-        case .playoffs(let l, _), .fight(let l, _), .race(let l, _), .golf(let l, _, _), .tennis(let l, _): l.sport
-        }
-    }
+    private var sport: SportID { event.league.sport }
     private var color: Color {
-        switch event {
-        case .playoffs(let l, _), .fight(let l, _), .race(let l, _), .golf(let l, _, _), .tennis(let l, _): Color(hex: l.colorHex).mix(with: Color(hex: sport.primaryHex), by: 0.3)
-        }
+        if case .competition(let l, _) = event { return Color(hex: l.colorHex).mix(with: .black, by: 0.1) }
+        return Color(hex: event.league.colorHex).mix(with: Color(hex: sport.primaryHex), by: 0.3)
     }
     private var icon: String {
-        switch event { case .playoffs: "trophy.fill"; case .fight: "figure.martial.arts"; case .race: "flag.checkered"; case .golf: "figure.golf"; case .tennis: "tennis.racket" }
+        switch event {
+        case .playoffs: "trophy.fill"; case .fight: "figure.martial.arts"; case .race: "flag.checkered"; case .golf: "figure.golf"; case .tennis: "tennis.racket"
+        case .competition: event.marquee == .starball ? "star.fill" : "trophy.fill"
+        }
     }
     private var kicker: String {
         switch event {
@@ -425,6 +454,7 @@ struct BigEventCard: View {
         case .race(let l, _): l.short.uppercased()
         case .golf(let l, _, _): l.short.uppercased()
         case .tennis(let l, _): l.short.uppercased()
+        case .competition(let l, let games): games.contains { $0.state == .live } ? l.name.uppercased() : "\(l.name.uppercased()) · THIS WEEK"
         }
     }
     private var isLive: Bool {
@@ -434,7 +464,12 @@ struct BigEventCard: View {
         case .race(_, let r): r.state == .live
         case .golf(_, let g, _): g.state == .live
         case .tennis(_, let t): t.state == .live
+        case .competition(_, let games): games.contains { $0.state == .live }
         }
+    }
+    private var featured: Game? {
+        guard case .competition(_, let games) = event else { return nil }
+        return games.first { $0.state == .live } ?? games.first { $0.state == .pre } ?? games.last
     }
     private var title: String {
         switch event {
@@ -443,6 +478,7 @@ struct BigEventCard: View {
         case .race(_, let r): r.name
         case .golf(_, let g, _): g.name
         case .tennis(_, let t): t.name
+        case .competition(let l, _): featured.map { "\($0.home.team.shortName) v \($0.away.team.shortName)" } ?? l.name
         }
     }
     private var subtitle: String {
@@ -452,7 +488,15 @@ struct BigEventCard: View {
         case .race(_, let r): [r.circuit, Fmt.range(r.date, r.endDate)].compactMap { $0 }.joined(separator: " · ")
         case .golf(_, let g, _): g.players.first.map { "Leader: \($0.athlete.name) \($0.toPar)" } ?? Fmt.range(g.date, g.endDate)
         case .tennis(_, let t): Fmt.range(t.date, t.endDate)
+        case .competition(_, let games): competitionLine(games.count)
         }
+    }
+    private func competitionLine(_ n: Int) -> String {
+        let count = "\(n) \(n == 1 ? "game" : "games") this week"
+        guard let f = featured else { return count }
+        if f.state == .live { return "\(f.home.score ?? "0")–\(f.away.score ?? "0") · \(f.shortDetail) · \(count)" }
+        if f.state == .post { return "FT \(f.home.score ?? "")–\(f.away.score ?? "") · \(count)" }
+        return "\(Fmt.shortDay(f.date)) \(Fmt.time(f.date)) · \(count)"
     }
     @ViewBuilder private var detailView: some View {
         switch event {
@@ -462,7 +506,7 @@ struct BigEventCard: View {
                     ForEach(Array(m.teams.enumerated()), id: \.offset) { i, t in
                         HStack(spacing: 6) {
                             TeamLogo(team: t, size: 30)
-                            Text("\(m.wins[i])").font(.system(size: 26, weight: .heavy, design: .rounded))
+                            Text("\(m.wins[i])").font(.num(26))
                         }
                         if i == 0 { Text("–").font(.title2.weight(.bold)).opacity(0.6) }
                     }
@@ -478,6 +522,13 @@ struct BigEventCard: View {
                     }
                 }
             }
+        case .competition:
+            if let f = featured {
+                HStack(spacing: -8) {
+                    TeamLogo(team: f.home.team, size: 40)
+                    TeamLogo(team: f.away.team, size: 40)
+                }
+            }
         default: EmptyView()
         }
     }
@@ -489,6 +540,7 @@ struct BigEventCard: View {
         case .race(let l, let r): router.push(.race(r, l.path))
         case .golf(let l, let g, let start): router.push(.golf(l.path, startDate: start, name: g.name))
         case .tennis(let l, let t): router.push(.tennis(t, l.path))
+        case .competition(let l, _): router.push(.league(l.path))
         }
     }
 }
@@ -503,6 +555,8 @@ struct SportView: View {
     var body: some View {
         if sport.leagues.count == 1, let only = sport.leagues.first {
             LeagueView(path: only.path)
+        } else if sport == .tennis {
+            TennisTours()
         } else {
             Page {
                 Hero(color: Color(hex: sport.primaryHex), pattern: sport.pattern, height: 200) {
@@ -528,6 +582,12 @@ struct SportView: View {
                             grid(sport.leagues.filter { $0.region == r })
                         }
                     }
+                } else if sport.leagues.count <= 4 {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: ph(360, 300)), spacing: ph(18, 14))], spacing: ph(18, 14)) {
+                        ForEach(Array(sport.leagues.enumerated()), id: \.element.id) { i, l in
+                            BigLeagueCard(league: l).appear(i + 1)
+                        }
+                    }
                 } else {
                     grid(sport.leagues)
                 }
@@ -541,6 +601,70 @@ struct SportView: View {
                 LeagueTile(league: l).appear(i)
             }
         }
+    }
+}
+
+/// Large card used when a sport only has a handful of competitions.
+struct BigLeagueCard: View {
+    let league: LeagueRef
+    @State private var hovering = false
+    private var router: Router { Router.shared }
+    private var favorites: Favorites { Favorites.shared }
+
+    var body: some View {
+        let color = Color(hex: league.colorHex)
+        Button { router.push(.league(league.path)) } label: {
+            ZStack(alignment: .bottomLeading) {
+                LinearGradient(colors: [color.mix(with: .white, by: 0.1), color.mix(with: .black, by: 0.45), color.mix(with: .black, by: 0.8)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                SportPattern(kind: league.sport.pattern, opacity: hovering ? 0.2 : 0.12, lineWidth: 2)
+                    .padding(-10)
+                RadialGradient(colors: [.white.opacity(0.16), .clear], center: .topTrailing, startRadius: 4, endRadius: 300)
+
+                // Oversized faded logo as a watermark
+                LeagueLogo(league: league, size: ph(220, 170))
+                    .opacity(0.16)
+                    .rotationEffect(.degrees(-8))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .offset(x: ph(50, 40), y: ph(10, 6))
+                    .scaleEffect(hovering ? 1.05 : 1, anchor: .trailing)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .top) {
+                        LeagueLogo(league: league, size: ph(64, 52))
+                            .frame(width: ph(92, 76), height: ph(92, 76))
+                            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.white.opacity(0.12)))
+                            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.15)))
+                            .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+                        Spacer()
+                        if favorites.isFavorite(league: league.path) {
+                            Image(systemName: "star.fill").font(.system(size: 14)).foregroundStyle(.yellow)
+                                .padding(9).background(Circle().fill(.black.opacity(0.25)))
+                        }
+                    }
+                    Spacer(minLength: 12)
+                    Text(league.name)
+                        .font(.system(size: ph(32, 26), weight: .heavy))
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                    HStack(spacing: 6) {
+                        Text(league.region.isEmpty ? league.sport.name : league.region)
+                        Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                    }
+                    .font(.system(size: ph(15, 14), weight: .semibold)).opacity(0.7)
+                    .padding(.top, 4)
+                }
+                .padding(ph(26, 20))
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: ph(250, 200))
+            .clipShape(RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(hovering ? 0.3 : 0.12)))
+            .shadow(color: color.opacity(hovering ? 0.55 : 0.3), radius: hovering ? 28 : 16, y: 10)
+            .foregroundStyle(.white)
+            .onHover { h in withAnimation(AQ.spring) { hovering = h } }
+        }
+        .buttonStyle(PressableStyle(hoverScale: 1.02, pressScale: 0.96))
+        .tilt(5)
     }
 }
 

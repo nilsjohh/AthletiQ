@@ -30,7 +30,7 @@ struct TeamFeed: Sendable, Codable {
             var counts: [String: Int] = [:]
             for g in games {
                 guard let p = g.leaguePath, let l = Catalog.league(p),
-                      !["Europe", "World", "South America"].contains(l.region), !l.name.contains("Cup") else { continue }
+                      !["Europe", "World", "South America", "International"].contains(l.region), !l.name.contains("Cup") else { continue }
                 counts[p, default: 0] += 1
             }
             if let best = counts.max(by: { $0.value < $1.value })?.key, let l = Catalog.league(best) { tableLeague = l }

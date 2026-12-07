@@ -76,10 +76,10 @@ struct FootballPitch: View {
 
     private func teamHeader(_ t: TeamInfo, _ formation: String?, leading: Bool) -> some View {
         HStack(spacing: 8) {
-            if !leading, let f = formation { Text(f).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(AQ.secondary) }
+            if !leading, let f = formation { Text(f).font(.num(13)).foregroundStyle(AQ.secondary) }
             TeamLogo(team: t, size: 26)
             Text(t.shortName).font(.system(size: 15, weight: .bold))
-            if leading, let f = formation { Text(f).font(.system(size: 13, weight: .heavy, design: .rounded)).foregroundStyle(AQ.secondary) }
+            if leading, let f = formation { Text(f).font(.num(13)).foregroundStyle(AQ.secondary) }
         }
     }
 
@@ -203,7 +203,7 @@ struct BenchLists: View {
             HStack(spacing: 8) { TeamLogo(team: t, size: 20); Text("Substitutes").font(.headline) }
             ForEach(Array(l.bench.enumerated()), id: \.element.id) { i, p in
                 HStack(spacing: 10) {
-                    Text(p.jersey ?? "").font(.system(size: 12, weight: .heavy, design: .rounded)).monospacedDigit()
+                    Text(p.jersey ?? "").font(.num(12)).monospacedDigit()
                         .foregroundStyle(AQ.secondary).frame(width: 24, alignment: .leading)
                     Text(p.name).font(.system(size: 13, weight: p.subbedIn ? .semibold : .regular))
                     Spacer()

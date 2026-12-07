@@ -219,6 +219,9 @@ struct QProfileView: View {
                 .background(Capsule().fill(AQ.fill))
             }
             .padding(.horizontal, ph(30, 16))
+            #if os(iOS)
+            LiveActivityToggle().padding(.horizontal, ph(30, 16))
+            #endif
             VScroll {
                 VStack(alignment: .leading, spacing: 24) {
                     ForEach(teamLeagues) { l in

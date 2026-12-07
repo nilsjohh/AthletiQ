@@ -237,10 +237,7 @@ struct TeamView: View {
             }
         }
 
-        VStack(alignment: .leading, spacing: 14) {
-            ClubSectionTitle(title: "Season", color: color)
-            seasonTiles(feed, ins)
-        }
+        seasonCard(feed, ins)
 
         AdaptiveStack {
             FormChart(items: ins.last10, color: color, teamID: key.id).frame(maxWidth: .infinity)
@@ -280,55 +277,96 @@ struct TeamView: View {
         Text("Updated \(Fmt.time(feed.updated)) · Data from ESPN").font(.caption).foregroundStyle(AQ.tertiary)
     }
 
-    private func seasonTiles(_ feed: TeamFeed, _ ins: TeamInsights) -> some View {
+    /// Apple Sports-style season summary: headline numbers, record bar, per-game figures.
+    private func seasonCard(_ feed: TeamFeed, _ ins: TeamInsights) -> some View {
         let row = feed.position
         func v(_ k: String) -> String? { row?.display[k].flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 } }
-        var tiles: [(String, String)] = []
-        if let r = row { tiles.append(("Position", Fmt.ordinal(r.rank))) }
-        tiles.append(("Played", v("gamesPlayed") ?? "\(ins.played)"))
-        tiles.append(("Won", v("wins") ?? "\(ins.wins)"))
-        if isSoccer || league?.sport == .rugby { tiles.append(("Drawn", v("ties") ?? "\(ins.draws)")) }
-        tiles.append(("Lost", v("losses") ?? "\(ins.losses)"))
-        if let p = v("points"), [.soccer, .rugby, .hockey].contains(tableLeague?.tableStyle ?? .basketball) { tiles.append(("Points", p)) }
-        if let pct = v("winPercent") { tiles.append(("Win %", pct)) }
-        tiles.append((isSoccer ? "Goals / game" : "Scored / game", String(format: "%.1f", ins.scored)))
-        tiles.append((isSoccer ? "Conceded / game" : "Allowed / game", String(format: "%.1f", ins.conceded)))
-        if isSoccer { tiles.append(("Clean sheets", "\(ins.cleanSheets)")) }
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: gm(128)), spacing: 12)], spacing: 12) {
-            ForEach(Array(tiles.enumerated()), id: \.offset) { i, t in
-                StatTile(label: t.0, value: t.1, color: i % 3 == 1 ? color2 : color).appear(i)
+        let hasDraws = isSoccer || league?.sport == .rugby
+        let wins = Int(v("wins") ?? "") ?? ins.wins
+        let draws = hasDraws ? (Int(v("ties") ?? "") ?? ins.draws) : 0
+        let losses = Int(v("losses") ?? "") ?? ins.losses
+        let played = v("gamesPlayed") ?? "\(wins + draws + losses)"
+        let usesPoints = [.soccer, .rugby, .hockey].contains(tableLeague?.tableStyle ?? .basketball)
+
+        var headline: [(String, String)] = []
+        if let r = row { headline.append((Fmt.ordinal(r.rank), "Position")) }
+        if usesPoints, let p = v("points") { headline.append((p, "Points")) }
+        else if let pct = v("winPercent") { headline.append((pct, "Win %")) }
+        headline.append((played, "Played"))
+
+        var perGame: [(String, String)] = [
+            (String(format: "%.1f", ins.scored), isSoccer ? "Scored / game" : "Points / game"),
+            (String(format: "%.1f", ins.conceded), isSoccer ? "Conceded / game" : "Allowed / game"),
+        ]
+        if isSoccer { perGame.append(("\(ins.cleanSheets)", "Clean sheets")) }
+
+        return GlassCard(title: "Season") {
+            VStack(spacing: 18) {
+                HStack(spacing: 0) {
+                    ForEach(Array(headline.enumerated()), id: \.offset) { i, h in
+                        if i > 0 { Rectangle().fill(.white.opacity(0.1)).frame(width: 1, height: 44) }
+                        VStack(spacing: 2) {
+                            CountUpText(text: h.0)
+                                .font(.system(size: ph(52, 44), weight: .semibold)).fontWidth(.compressed)
+                            Text(h.1).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.55))
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+
+                VStack(spacing: 8) {
+                    HStack {
+                        recordLabel(wins, "W", color: color.mix(with: .white, by: 0.25))
+                        Spacer()
+                        if hasDraws { recordLabel(draws, "D", color: .white.opacity(0.7)) }
+                        Spacer()
+                        recordLabel(losses, "L", color: AQ.loss)
+                    }
+                    let total = Double(max(wins + draws + losses, 1))
+                    SplitBar(parts: [(Double(wins) / total, color.mix(with: .white, by: 0.1)),
+                                     (Double(draws) / total, .white.opacity(0.35)),
+                                     (Double(losses) / total, AQ.loss.opacity(0.85))])
+                }
+
+                Divider().opacity(0.25)
+
+                HStack(spacing: 0) {
+                    ForEach(Array(perGame.enumerated()), id: \.offset) { i, p in
+                        if i > 0 { Rectangle().fill(.white.opacity(0.1)).frame(width: 1, height: 30) }
+                        VStack(spacing: 2) {
+                            Text(p.0).font(.system(size: 22, weight: .semibold)).fontWidth(.condensed).monospacedDigit()
+                            Text(p.1).font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.55)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
             }
         }
     }
 
+    private func recordLabel(_ n: Int, _ letter: String, color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 3) {
+            Text("\(n)").font(.system(size: 17, weight: .semibold)).monospacedDigit()
+            Text(letter).font(.system(size: 12, weight: .semibold)).foregroundStyle(color)
+        }
+    }
+
     private func splits(_ ins: TeamInsights) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Home & away").font(.headline)
-            splitRow("Home", ins.home, symbol: "house")
-            splitRow("Away", ins.away, symbol: "airplane")
-            Divider().opacity(0.4)
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(String(format: "%.1f", ins.scored)).font(.system(size: 26, weight: .heavy, design: .rounded)).foregroundStyle(color)
-                    Text(isSoccer ? "Goals for / game" : "Points for / game").font(.system(size: 11)).foregroundStyle(AQ.secondary)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(String(format: "%.1f", ins.conceded)).font(.system(size: 26, weight: .heavy, design: .rounded))
-                    Text(isSoccer ? "Against / game" : "Allowed / game").font(.system(size: 11)).foregroundStyle(AQ.secondary)
-                }
+        GlassCard(title: "Home & Away") {
+            VStack(spacing: 16) {
+                splitRow("Home", ins.home, symbol: "house")
+                splitRow("Away", ins.away, symbol: "airplane")
             }
         }
-        .card(tint: color2)
     }
 
     private func splitRow(_ label: String, _ r: (w: Int, d: Int, l: Int), symbol: String) -> some View {
         let total = max(r.w + r.d + r.l, 1)
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label(label, systemImage: symbol).font(.system(size: 13, weight: .semibold))
+                Text(label).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.7))
                 Spacer()
-                Text(isSoccer ? "\(r.w)-\(r.d)-\(r.l)" : "\(r.w)-\(r.l)").font(.system(size: 13, weight: .bold, design: .rounded)).monospacedDigit()
+                Text(isSoccer ? "\(r.w)-\(r.d)-\(r.l)" : "\(r.w)-\(r.l)").font(.system(size: 15, weight: .semibold)).monospacedDigit()
             }
             SplitBar(parts: [(Double(r.w) / Double(total), color), (Double(r.d) / Double(total), AQ.draw), (Double(r.l) / Double(total), AQ.loss.opacity(0.8))])
         }
@@ -345,7 +383,7 @@ struct TeamView: View {
                     Text(Fmt.day(g.date)).font(.system(size: 11)).foregroundStyle(AQ.secondary)
                 }
                 Spacer()
-                Text("\(me?.score ?? "")–\(opp?.score ?? "")").font(.system(size: 24, weight: .heavy, design: .rounded)).monospacedDigit()
+                Text("\(me?.score ?? "")–\(opp?.score ?? "")").font(.num(24)).monospacedDigit()
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -487,7 +525,7 @@ struct StatTile: View {
     @State private var hovering = false
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            CountUpText(text: value).font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(color.mix(with: .primary, by: 0.15))
+            CountUpText(text: value).font(.num(28)).foregroundStyle(color.mix(with: .primary, by: 0.15))
             Text(label.uppercased()).font(.system(size: 9.5, weight: .heavy)).tracking(0.8).foregroundStyle(AQ.secondary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)

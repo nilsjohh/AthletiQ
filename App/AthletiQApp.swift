@@ -3,13 +3,46 @@ import WidgetKit
 
 @main
 struct AthletiQApp: App {
+    init() {
+        #if os(macOS)
+        // Dark only: title bar, toolbar, menus and sheets ignore the system's light appearance.
+        NSApplication.shared.appearance = NSAppearance(named: .darkAqua)
+        #endif
+    }
+
     var body: some Scene {
         WindowGroup("AthletiQ") {
             RootView()
                 .preferredColorScheme(.dark)
                 .modifier(PlatformWindow())
-                .onAppear { WidgetCenter.shared.reloadAllTimelines() }
+                .onAppear {
+                    WidgetCenter.shared.reloadAllTimelines()
+                    GameCenter.shared.start()
+                }
+                .onOpenURL { url in
+                    // athletiq://game/<league~path>/<id> from the Live Activity
+                    let parts = url.pathComponents.filter { $0 != "/" }
+                    if url.host() == "game", parts.count == 2 {
+                        Router.shared.path = [.game(path: parts[0].replacingOccurrences(of: "~", with: "/"), id: parts[1])]
+                    }
+                }
+                #if os(iOS)
+                .task {
+                    // Keep your teams' Live Activities current while the app is open.
+                    var forced: (String, String)? = nil
+                    if let f = UserDefaults.standard.string(forKey: "AQLive")?.split(separator: ":").map(String.init), f.count == 2 { forced = (f[0], f[1]) }
+                    while !Task.isCancelled {
+                        await LiveMatches.shared.sync(forcing: forced.map { (path: $0.0, id: $0.1) })
+                        try? await Task.sleep(for: .seconds(30))
+                    }
+                }
+                #endif
         }
+        #if os(iOS)
+        .backgroundTask(.appRefresh(LiveMatches.refreshID)) {
+            await LiveMatches.shared.sync()
+        }
+        #endif
         #if os(macOS)
         .defaultSize(width: 1320, height: 900)
         .windowToolbarStyle(.unified(showsTitle: false))
@@ -29,6 +62,8 @@ enum Route: Hashable {
     case race(RaceWeekend, String)
     case golf(String, startDate: String, name: String)
     case tennis(TennisTournament, String)
+    case predictions
+    case bigPredictions
 }
 
 @Observable @MainActor
@@ -146,6 +181,8 @@ struct RootView: View {
         case "bracket" where parts.count >= 2: router.path = [.bracket(parts[1])]
         case "sport" where parts.count >= 2: if let s = SportID(rawValue: parts[1]) { router.path = [.sport(s)] }
         case "profile": ProfileState.shared.open()
+        case "predictions": router.path = [.predictions]
+        case "big": router.path = [.predictions, .bigPredictions]
         default: break
         }
     }
@@ -162,6 +199,8 @@ struct RootView: View {
         case .race(let r, let p): RaceView(race: r, path: p)
         case .golf(let p, let start, let name): GolfTournamentView(path: p, startDate: start, name: name)
         case .tennis(let t, let p): TennisTournamentView(tournament: t, path: p)
+        case .predictions: PredictionsView()
+        case .bigPredictions: BigPredictionsView()
         }
     }
 }

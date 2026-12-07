@@ -24,7 +24,10 @@ enum LogoBook {
 
     /// Badge for a team, sized for display (TheSportsDB serves /tiny, /small and /medium variants).
     static func team(_ team: TeamInfo?, size: CGFloat) -> URL? {
-        guard let team, let k = key(for: team), let s = book.teams[k], !s.isEmpty else { return nil }
+        guard let team else { return nil }
+        // National teams: ESPN serves plain country flags, which carry no club trademark.
+        if let logo = team.logo, logo.absoluteString.contains("/teamlogos/countries/") { return logo }
+        guard let k = key(for: team), let s = book.teams[k], !s.isEmpty else { return nil }
         return URL(string: s + variant(size))
     }
 

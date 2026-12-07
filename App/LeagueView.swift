@@ -4,13 +4,19 @@ struct LeagueView: View {
     let path: String
     var body: some View {
         if let league = Catalog.league(path) {
-            switch league.kind {
-            case .team: TeamLeagueView(league: league)
-            case .racing: RacingLeagueView(league: league)
-            case .golf: GolfLeagueView(league: league)
-            case .tennis: TennisLeagueView(league: league)
-            case .mma: MMALeagueView(league: league)
-            case .cricket: CricketView(league: league)
+            ZStack(alignment: .top) {
+                LeagueBackdrop(league: league).ignoresSafeArea()
+                Group {
+                    switch league.kind {
+                    case .team: TeamLeagueView(league: league)
+                    case .racing: RacingLeagueView(league: league)
+                    case .golf: GolfLeagueView(league: league)
+                    case .tennis: TennisLeagueView(league: league)
+                    case .mma: MMALeagueView(league: league)
+                    case .cricket: CricketView(league: league)
+                    }
+                }
+                .environment(\.pageTransparent, true)
             }
         } else {
             EmptyNote(text: "Unknown competition")
@@ -18,33 +24,52 @@ struct LeagueView: View {
     }
 }
 
-/// Shared header for every competition page.
+/// Full-screen wash in the competition's colour, like Apple Sports' league pages.
+struct LeagueBackdrop: View {
+    let league: LeagueRef
+    var body: some View {
+        let c = Color(hex: league.colorHex)
+        let l = Color.rgb(league.colorHex).map { 0.2126 * $0.0 + 0.7152 * $0.1 + 0.0722 * $0.2 } ?? 0.2
+        let lift = l < 0.08 ? c.mix(with: .white, by: 0.12) : c
+        ZStack(alignment: .top) {
+            LinearGradient(stops: [.init(color: lift.mix(with: .white, by: 0.06), location: 0),
+                                   .init(color: lift.mix(with: .black, by: 0.3), location: 0.4),
+                                   .init(color: lift.mix(with: .black, by: 0.55), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            if let m = Marquee.of(league) {
+                MarqueeLayer(kind: m, intensity: 0.8)
+                    .frame(height: 340)
+                    .mask(LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Open header for every competition page: crest, name and favourite button over the league colour.
 struct LeagueHero: View {
     let league: LeagueRef
     var subtitle: String?
     private var favorites: Favorites { Favorites.shared }
 
     var body: some View {
-        Hero(color: Color(hex: league.colorHex), secondary: Color(hex: league.sport.primaryHex), pattern: league.sport.pattern, height: 190) {
-            HStack(spacing: ph(22, 14)) {
-                LeagueLogo(league: league, size: ph(66, 44))
-                    .frame(width: ph(96, 64), height: ph(96, 64))
-                    .background(RoundedRectangle(cornerRadius: ph(26, 18), style: .continuous).fill(.white.opacity(0.14)))
-                    .overlay(RoundedRectangle(cornerRadius: ph(26, 18), style: .continuous).strokeBorder(.white.opacity(0.2)))
-                    .shadow(color: .black.opacity(0.3), radius: 14, y: 6)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Image(systemName: league.sport.symbol)
-                        Text(league.sport.name.uppercased())
-                    }
-                    .font(.system(size: 11, weight: .heavy)).tracking(1).opacity(0.75)
-                    Text(league.name).font(.system(size: ph(38, 26), weight: .heavy)).lineLimit(2).minimumScaleFactor(0.6)
-                    if let subtitle { Text(subtitle).font(.system(size: ph(20, 14), weight: .medium)).opacity(0.8).lineLimit(1) }
+        HStack(spacing: ph(20, 14)) {
+            LeagueLogo(league: league, size: ph(72, 52))
+                .frame(width: ph(80, 58), height: ph(80, 58))
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(league.region.isEmpty ? league.sport.name.uppercased() : league.region.uppercased())
+                    if let effect = Marquee.of(league), !Device.isPhone { MarqueeBadge(kind: effect).padding(.leading, 4) }
                 }
-                Spacer()
-                FavoriteButton(isOn: favorites.isFavorite(league: league.path)) { favorites.toggle(league: league.path) }
+                .font(.system(size: 11, weight: .semibold)).tracking(0.8).foregroundStyle(.white.opacity(0.6))
+                Text(league.name).font(.system(size: ph(36, 26), weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                if let subtitle { Text(subtitle).font(.system(size: ph(16, 13), weight: .medium)).foregroundStyle(.white.opacity(0.65)).lineLimit(1) }
             }
+            Spacer()
+            FavoriteButton(isOn: favorites.isFavorite(league: league.path)) { favorites.toggle(league: league.path) }
         }
+        .foregroundStyle(.white)
+        .padding(.vertical, ph(10, 4))
     }
 }
 
@@ -107,7 +132,7 @@ struct TeamLeagueView: View {
     }
 
     private var tabs: [LeagueTab] { LeagueTab.allCases.filter { $0 != .playoffs || league.hasBracket } }
-    private var accent: Color { Color(hex: league.sport.accentHex) }
+    private var accent: Color { .white }
 
     var body: some View {
         Page {
@@ -267,7 +292,7 @@ struct DayStrip: View {
                 Text(cal.isDateInToday(d) ? "TODAY" : d.formatted(.dateTime.weekday(.abbreviated)).uppercased())
                     .font(.system(size: 10, weight: .heavy))
                     .foregroundStyle(selected ? .black.opacity(0.65) : AQ.tertiary)
-                Text(d.formatted(.dateTime.day())).font(.system(size: 18, weight: .bold, design: .rounded))
+                Text(d.formatted(.dateTime.day())).font(.num(18))
                 Text(d.formatted(.dateTime.month(.abbreviated))).font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(selected ? .black.opacity(0.65) : AQ.tertiary)
             }

@@ -4,3 +4,6 @@ dist/
 xcuserdata/
 *.xcuserstate
 build-ios/
+build-device/
+build-*/
+*.xcarchive

@@ -1,3 +1,4 @@
+#if os(macOS)
 import WidgetKit
 import SwiftUI
 
@@ -30,6 +31,7 @@ struct TeamWidgetView: View {
             }
         }
         .foregroundStyle(fg)
+        .environment(\.colorScheme, .dark)
         .redacted(reason: entry.isPlaceholder ? .placeholder : [])
         .containerBackground(for: .widget) { background }
     }
@@ -292,3 +294,4 @@ struct TeamWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
+#endif

@@ -102,13 +102,13 @@ struct GamedayCard: View {
             VStack(spacing: 4) {
                 if game.hasScore {
                     Text("\(left.score ?? "0") – \(right.score ?? "0")")
-                        .font(.system(size: ph(50, 38), weight: .heavy, design: .rounded))
+                        .font(.num(ph(50, 38)))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .shadow(color: .black.opacity(0.3), radius: 8)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 } else {
-                    Text(Fmt.time(game.date)).font(.system(size: ph(46, 34), weight: .heavy, design: .rounded)).monospacedDigit()
+                    Text(Fmt.time(game.date)).font(.num(ph(46, 34))).monospacedDigit()
                 }
                 Text(statusLine).font(.system(size: 13, weight: .bold))
                     .foregroundStyle(game.state == .live ? Color(hex: "FF6B60") : .white.opacity(0.85))

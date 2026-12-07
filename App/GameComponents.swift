@@ -105,7 +105,7 @@ struct GameCard: View {
             Spacer(minLength: 6)
             if game.hasScore, let s = side.score {
                 Text(s)
-                    .font(.system(size: game.leaguePath == "cricket" ? 14 : 22, weight: .bold, design: .rounded))
+                    .font(.num(game.leaguePath == "cricket" ? 15 : 26))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                     .lineLimit(1)
@@ -146,15 +146,15 @@ struct GameRow: View {
                 switch game.state {
                 case .post:
                     Text("\(me?.score ?? "–")–\(opp?.score ?? "–")")
-                        .font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                        .font(.num(15)).monospacedDigit()
                     if let o = game.outcome(for: teamID) { OutcomeBadge(outcome: o, size: 22) }
                 case .live:
                     Text("\(me?.score ?? "0")–\(opp?.score ?? "0")")
-                        .font(.system(size: 15, weight: .bold, design: .rounded)).monospacedDigit()
+                        .font(.num(15)).monospacedDigit()
                         .contentTransition(.numericText())
                     LivePill(label: game.liveLabel)
                 case .pre:
-                    Text(Fmt.time(game.date)).font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(AQ.secondary)
+                    Text(Fmt.time(game.date)).font(.num(15)).monospacedDigit().foregroundStyle(AQ.secondary)
                 }
             }
             .padding(.vertical, 9).padding(.horizontal, 10)
@@ -257,7 +257,7 @@ struct MatchSpotlight: View {
         if game.hasScore {
             VStack(spacing: 4) {
                 Text("\(left.score ?? "0")  –  \(right.score ?? "0")")
-                    .font(.system(size: ph(56, 36), weight: .heavy, design: .rounded))
+                    .font(.num(ph(56, 36)))
                     .monospacedDigit()
                     .contentTransition(.numericText())
                 Text(game.state == .live ? game.detail : (game.seriesSummary ?? "Full time"))
@@ -267,7 +267,7 @@ struct MatchSpotlight: View {
         } else {
             VStack(spacing: 4) {
                 Text(Fmt.time(game.date))
-                    .font(.system(size: ph(50, 34), weight: .heavy, design: .rounded)).monospacedDigit()
+                    .font(.num(ph(50, 34))).monospacedDigit()
                 Text(game.date, format: .relative(presentation: .named))
                     .font(.callout.weight(.medium)).foregroundStyle(AQ.secondary)
             }
@@ -318,13 +318,17 @@ struct StandingsTable: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let title { Text(title).font(.headline).padding(.bottom, 12) }
+            Text(title ?? "Standings").font(.system(size: 15, weight: .semibold))
+                .frame(maxWidth: .infinity).padding(.bottom, 14)
             header
             ForEach(Array(rows.enumerated()), id: \.element.id) { i, row in
                 StandingRowView(row: row, columns: columns, league: league,
                                 isHighlight: row.team.id == highlight, highlightColor: highlightColor)
                     .appear(i)
-                if i < rows.count - 1 { Divider().opacity(0.35).padding(.leading, 42) }
+                // Apple Sports style: a line only where the qualification zone changes.
+                if i < rows.count - 1, row.noteColorHex != rows[i + 1].noteColorHex {
+                    Rectangle().fill(.white.opacity(0.22)).frame(height: 1).padding(.horizontal, 8).padding(.vertical, 3)
+                }
             }
             if !legend.isEmpty && compactWindow == nil {
                 HStack(spacing: 16) {
@@ -347,9 +351,9 @@ struct StandingsTable: View {
             Text("Team").frame(maxWidth: .infinity, alignment: .leading)
             ForEach(columns) { c in Text(c.label).frame(width: c.width, alignment: .trailing) }
         }
-        .font(.system(size: 11, weight: .bold))
-        .foregroundStyle(AQ.tertiary)
-        .padding(.horizontal, 8).padding(.bottom, 8)
+        .font(.system(size: 12, weight: .medium))
+        .foregroundStyle(AQ.secondary)
+        .padding(.horizontal, 8).padding(.bottom, 6)
     }
 }
 
@@ -366,22 +370,22 @@ struct StandingRowView: View {
             HStack(spacing: 0) {
                 HStack(spacing: 6) {
                     Capsule().fill(row.noteColorHex.map { Color(hex: $0) } ?? .clear).frame(width: 3, height: 18)
-                    Text("\(row.rank)").font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(AQ.secondary)
+                    Text("\(row.rank)").font(.num(16, .medium)).monospacedDigit().foregroundStyle(AQ.secondary)
                 }
                 .frame(width: 36, alignment: .leading)
                 HStack(spacing: 10) {
                     TeamLogo(team: row.team, size: 22)
-                    Text(row.team.name).font(.system(size: 13.5, weight: isHighlight ? .heavy : .medium)).lineLimit(1)
+                    Text(row.team.shortName).font(.system(size: 15, weight: isHighlight ? .semibold : .regular)).lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 ForEach(columns) { c in
                     Text(c.format(row.value(c.key)))
-                        .font(.system(size: 13, weight: c.emphasized ? .bold : .regular)).monospacedDigit()
-                        .foregroundStyle(c.emphasized ? Color.primary : AQ.secondary)
+                        .font(.num(16, c.emphasized ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(c.emphasized ? Color.primary : Color.primary.opacity(0.8))
                         .frame(width: c.width, alignment: .trailing)
                 }
             }
-            .padding(.horizontal, 8).padding(.vertical, 7)
+            .padding(.horizontal, 8).padding(.vertical, 9)
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isHighlight ? highlightColor.opacity(0.22) : .clear))
             .contentShape(Rectangle())
         }
@@ -428,7 +432,7 @@ struct LeaderCard: View {
                     }
                     Spacer(minLength: 4)
                     Text(leader.value)
-                        .font(.system(size: i == 0 ? 22 : 15, weight: .bold, design: .rounded)).monospacedDigit()
+                        .font(.num(i == 0 ? 22 : 15)).monospacedDigit()
                         .foregroundStyle(i == 0 ? accent : Color.primary)
                 }
             }
