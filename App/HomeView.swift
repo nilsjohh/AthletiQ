@@ -480,12 +480,12 @@ struct BigEventCard: View {
     }
     private var kicker: String {
         switch event {
-        case .playoffs(let l, _): "\(l.short) PLAYOFFS"
-        case .fight: "UFC FIGHT NIGHT"
-        case .race(let l, _): l.short.uppercased()
-        case .golf(let l, _, _): l.short.uppercased()
-        case .tennis(let l, _): l.short.uppercased()
-        case .competition(let l, let games): games.contains { $0.state == .live } ? l.name.uppercased() : "\(l.name.uppercased()) · THIS WEEK"
+        case .playoffs(let l, _): "\(l.short) Playoffs"
+        case .fight: "UFC Fight Night"
+        case .race(let l, _): l.short
+        case .golf(let l, _, _): l.short
+        case .tennis(let l, _): l.short
+        case .competition(let l, let games): games.contains { $0.state == .live } ? l.name : "\(l.name) · This week"
         }
     }
     private var isLive: Bool {

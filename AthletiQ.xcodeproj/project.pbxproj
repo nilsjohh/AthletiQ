@@ -274,7 +274,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = M2SM8X3GXU;
 				"DEVELOPMENT_TEAM[sdk=iphonesimulator*]" = M2SM8X3GXU;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 4;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = AthletiQ;
@@ -324,7 +324,7 @@
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = M2SM8X3GXU;
 				"DEVELOPMENT_TEAM[sdk=iphonesimulator*]" = M2SM8X3GXU;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 4;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = AthletiQ;
@@ -372,7 +372,7 @@
 				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = M2SM8X3GXU;
 				"DEVELOPMENT_TEAM[sdk=iphonesimulator*]" = M2SM8X3GXU;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 4;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				SDKROOT = auto;
@@ -416,7 +416,7 @@
 				"CODE_SIGN_STYLE[sdk=iphoneos*]" = Automatic;
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = M2SM8X3GXU;
 				"DEVELOPMENT_TEAM[sdk=iphonesimulator*]" = M2SM8X3GXU;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 4;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				SDKROOT = auto;

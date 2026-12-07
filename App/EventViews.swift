@@ -163,7 +163,7 @@ struct RaceView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
                         Image(systemName: "flag.checkered")
-                        Text(league?.name.uppercased() ?? "")
+                        Text(league?.name ?? "")
                         if race.state == .live { LivePill() }
                     }
                     .font(.system(size: 11, weight: .heavy)).tracking(1).opacity(0.85)
@@ -363,7 +363,7 @@ struct GolfTournamentView: View {
             Hero(color: Color(hex: league?.colorHex ?? "0B2D5B"), secondary: Color(hex: "2E7D32"), pattern: .golf, height: 190) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 8) {
-                        Image(systemName: "figure.golf"); Text(league?.name.uppercased() ?? "")
+                        Image(systemName: "figure.golf"); Text(league?.name ?? "")
                         if tournament?.state == .live { LivePill() }
                     }
                     .font(.system(size: 11, weight: .heavy)).tracking(1).opacity(0.85)
@@ -487,7 +487,7 @@ struct TennisTournamentView: View {
         Page {
             Hero(color: Color(hex: league?.colorHex ?? "1C3F94"), secondary: Color(hex: "8DB600"), pattern: .tennis, height: 180, effect: tournament.major ? .gold : nil) {
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) { Image(systemName: "tennis.racket"); Text(league?.name.uppercased() ?? "") }
+                    HStack(spacing: 8) { Image(systemName: "tennis.racket"); Text(league?.name ?? "") }
                         .font(.system(size: 11, weight: .heavy)).tracking(1).opacity(0.85)
                     Text(tournament.name).font(.system(size: 36, weight: .heavy))
                     Text([tournament.venue, Fmt.range(tournament.date, tournament.endDate)].compactMap { $0 }.joined(separator: " · "))

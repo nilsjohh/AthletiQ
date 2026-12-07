@@ -58,12 +58,7 @@ struct GameCard: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .card(padding: 14, radius: 18, tint: game.state == .live ? AQ.live : nil)
-            .overlay(alignment: .topLeading) {
-                if game.state == .live {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(AQ.live.opacity(0.45), lineWidth: 1.2)
-                }
-            }
+            .modifier(LiveCardStyle(live: game.state == .live))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
                     .strokeBorder(Color.yellow.opacity(flash ? 0.9 : 0), lineWidth: 2)
@@ -81,7 +76,7 @@ struct GameCard: View {
 
     @ViewBuilder private var status: some View {
         switch game.state {
-        case .live: LivePill(label: game.liveLabel)
+        case .live: LivePill(label: game.liveLabel, glow: false)
         case .post:
             Text(game.completed ? (game.shortDetail.isEmpty ? "Final" : game.shortDetail) : game.detail)
                 .font(.system(size: 11, weight: .heavy)).foregroundStyle(AQ.secondary).lineLimit(1)
@@ -439,5 +434,19 @@ struct LeaderCard: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: 16, tint: tint)
+    }
+}
+
+/// Live games: a flat dark-red card with no outline or glow. Everything else uses the normal card.
+private struct LiveCardStyle: ViewModifier {
+    let live: Bool
+    func body(content: Content) -> some View {
+        if live {
+            content
+                .padding(14)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(AQ.live.mix(with: .black, by: 0.78)))
+        } else {
+            content.card(padding: 14, radius: 18)
+        }
     }
 }

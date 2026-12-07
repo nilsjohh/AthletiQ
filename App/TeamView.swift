@@ -180,7 +180,8 @@ struct TeamView: View {
                 VStack(alignment: .leading, spacing: 9) {
                     HStack(spacing: 8) {
                         Image(systemName: league?.sport.symbol ?? "sportscourt").fontWeight(.light)
-                        Text((tableLeague?.name ?? league?.name ?? "").uppercased())
+                        Text(tableLeague?.name ?? league?.name ?? "")
+                            .font(.num(ph(17, 15))).tracking(0.6)
                         ColourSwatches(primary: color, secondary: color2)
                     }
                     .font(.system(size: 11, weight: .heavy)).tracking(1).opacity(0.85)

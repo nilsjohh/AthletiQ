@@ -189,7 +189,7 @@ struct PredictionsHero: View {
                     }
                     .frame(width: ph(132, 104), height: ph(132, 104))
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("YOUR LEVEL").font(.system(size: 11, weight: .heavy)).tracking(1.2).opacity(0.6)
+                        Text("Your level").font(.num(ph(17, 15))).tracking(0.4).opacity(0.6)
                         Text(lv.name).font(.system(size: ph(44, 32), weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                         Text(statusLine).font(.system(size: ph(15, 13), weight: .medium)).opacity(0.75)
                     }

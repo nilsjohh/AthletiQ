@@ -90,7 +90,7 @@ struct GameView: View {
         let (l, r) = sides(d)
         let g = d.game
         return VStack(spacing: ph(14, 10)) {
-            Text((Catalog.league(path)?.short ?? g.competition ?? "").uppercased())
+            Text(Catalog.league(path)?.short ?? g.competition ?? "")
                 .font(.system(size: 12, weight: .semibold)).tracking(0.6).foregroundStyle(.white.opacity(0.7))
             if let n = g.note, !n.isEmpty {
                 Text(n).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1)

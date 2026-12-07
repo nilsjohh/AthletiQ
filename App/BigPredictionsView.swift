@@ -62,7 +62,7 @@ struct BigPredictionsBanner: View {
     var body: some View {
         Button { router.push(.bigPredictions) } label: {
             HStack {
-                Text("Big Predictions").font(.system(size: ph(22, 19), weight: .heavy))
+                Text("Big predictions").font(.num(ph(24, 21))).tracking(0.6)
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 14, weight: .bold)).opacity(0.6)
             }
@@ -122,7 +122,7 @@ struct BigPredictionsView: View {
             MarqueeLayer(kind: .gold)
             VStack(spacing: 10) {
                 TrophyRays(size: ph(170, 130))
-                Text("BIG PREDICTIONS").font(.system(size: 12, weight: .heavy)).tracking(2.4).foregroundStyle(gold)
+                Text("Big predictions").font(.num(ph(20, 18))).tracking(0.6).foregroundStyle(gold)
                 Text("Call the champions").font(.system(size: ph(40, 30), weight: .heavy)).multilineTextAlignment(.center)
                 Text("One call per competition, per season. No changes.")
                     .font(.system(size: ph(15, 13), weight: .medium)).foregroundStyle(.white.opacity(0.7)).multilineTextAlignment(.center)
@@ -180,7 +180,7 @@ struct BigCallCard: View {
                             .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.white.opacity(0.1)))
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(comp.league?.name.uppercased() ?? "").font(.system(size: 10.5, weight: .heavy)).tracking(0.8).foregroundStyle(.white.opacity(0.6))
+                        Text(comp.league?.name ?? "").font(.system(size: 10.5, weight: .heavy)).tracking(0.8).foregroundStyle(.white.opacity(0.6))
                         Text(comp.question).font(.system(size: 16, weight: .bold)).lineLimit(2)
                     }
                     Spacer(minLength: 0)

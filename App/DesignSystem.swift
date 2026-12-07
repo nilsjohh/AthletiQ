@@ -371,6 +371,7 @@ struct SectionTitle: View {
 
 struct LivePill: View {
     var label: String = "LIVE"
+    var glow = true
     @State private var pulse = false
     var body: some View {
         HStack(spacing: 5) {
@@ -382,7 +383,7 @@ struct LivePill: View {
         .foregroundStyle(.white)
         .padding(.horizontal, 8).padding(.vertical, 3.5)
         .background(Capsule().fill(AQ.live))
-        .shadow(color: AQ.live.opacity(0.5), radius: 8)
+        .shadow(color: AQ.live.opacity(glow ? 0.5 : 0), radius: 8)
         .onAppear { pulse = true }
     }
 }
